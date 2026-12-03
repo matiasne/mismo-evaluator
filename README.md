@@ -14,6 +14,10 @@ npm run dev                  # http://localhost:3000
 
 "Try the sample" loads and evaluates `public/samples/sample-urla.xml`, a synthetic file with a few planted defects (a state spelled out, an employer with no name, a liability with no monthly payment, a co-borrower with no declarations, an asset linked to nobody).
 
+## Appearance
+
+The app opens in the light style, whatever the operating system's setting. The "Dark mode" switch in the header changes it, and the choice is remembered in this browser (localStorage only, nothing is sent to the server).
+
 ## Deploy to Vercel
 
 Import the repository in Vercel (or run `vercel`), and set the `TYPESAFE_API_KEY` environment variable, and `ANTHROPIC_API_KEY` for the results summary and the Claude Haiku comparison. Optionally set `JEV_MODEL` (defaults to `jev-latest`). No other configuration is needed.
