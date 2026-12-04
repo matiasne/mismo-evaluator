@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ENGINES, engineLabel, formatDuration, formatUsdAmount, costUsd, type Engine, type Tokens } from "@/lib/cost";
+import { CLAUDE_MODELS, claudeModel, type ClaudeModel, type ClaudeModelId } from "@/lib/claudeModels";
+import { useClaudeModel } from "@/lib/claudeModelStore";
+import { ENGINES, engineLabel, formatDuration, formatUsdAmount, costUsd, pricedAs, type Engine, type Tokens } from "@/lib/cost";
 import { MAX_XML_BYTES, parseMismo } from "@/lib/mismo/parse";
 import { DEFAULT_QUESTIONS, SECTIONS, type Answer, type EvaluateResponse, type Question, type SectionKey } from "@/lib/questions";
 import { useSavedQuestions } from "@/lib/questionStore";
@@ -37,20 +39,25 @@ interface LoadedFile {
 }
 
 const ALL_SECTIONS = SECTIONS.map((s) => s.key);
-const ALL_ENGINES = ENGINES.map((e) => e.key);
-const ENDPOINT: Record<Engine, string> = { jev: "/api/evaluate", haiku: "/api/evaluate-haiku" };
+const ENDPOINT: Record<Engine, string> = { jev: "/api/evaluate", claude: "/api/evaluate-claude" };
 const NOT_RUN: EngineState = { results: {}, model: null, sectionStats: {}, lastRun: null };
 
 const isRunning = (state: EngineState) => Object.values(state.results).some((result) => result.status === "running");
 
-async function evaluateSection(engine: Engine, xml: string, questions: Question[]): Promise<EvaluateResponse> {
+/** Why a request failed when the server sent no message, for example when the platform stopped it for taking too long. */
+function failure(engine: Engine, model: ClaudeModel, status: number): string {
+  if (engine === "jev") return `The evaluation failed (${status}).`;
+  return status === 504 ? `${model.name} took too long on this section (504).` : `${model.name} could not evaluate this section (${status}).`;
+}
+
+async function evaluateSection(engine: Engine, model: ClaudeModel, xml: string, questions: Question[]): Promise<EvaluateResponse> {
   const response = await fetch(ENDPOINT[engine], {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ xml, questions }),
+    body: JSON.stringify(engine === "claude" ? { xml, questions, model: model.id } : { xml, questions }),
   });
   const body = await response.json().catch(() => null);
-  if (!response.ok) throw new Error(body?.error ?? `The evaluation failed (${response.status}).`);
+  if (!response.ok) throw new Error(body?.error ?? failure(engine, model, response.status));
   return body as EvaluateResponse;
 }
 
@@ -65,10 +72,14 @@ export function Evaluator() {
   const { saved, upsertCustom, removeCustom, setEnabled } = useSavedQuestions();
   const [file, setFile] = useState<LoadedFile | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
-  const [engines, setEngines] = useState<Record<Engine, EngineState>>({ jev: NOT_RUN, haiku: NOT_RUN });
+  const { model: claudeModelId, setModel: setClaudeModel } = useClaudeModel();
+  const claude = claudeModel(claudeModelId);
+  const [engines, setEngines] = useState<Record<Engine, EngineState>>({ jev: NOT_RUN, claude: NOT_RUN });
   // The engine whose results are on screen.
   const [tab, setTab] = useState<Engine>("jev");
-  const runId = useRef<Record<Engine, number>>({ jev: 0, haiku: 0 });
+  const runId = useRef<Record<Engine, number>>({ jev: 0, claude: 0 });
+  // Bumped when the Claude model changes, so answers from a run of the previous model are dropped.
+  const claudeChoice = useRef(0);
   // `undefined`: form closed. `null`: adding a new question.
   const [editing, setEditing] = useState<Question | null | undefined>(undefined);
 
@@ -76,9 +87,10 @@ export function Evaluator() {
   const questions = useMemo(() => [...DEFAULT_QUESTIONS, ...saved.custom], [saved.custom]);
   const disabled = useMemo(() => new Set(saved.disabled), [saved.disabled]);
   const ready = parsed?.ok === true;
-  const running = isRunning(engines.jev) || isRunning(engines.haiku);
+  const claudeRunning = isRunning(engines.claude);
+  const running = isRunning(engines.jev) || claudeRunning;
   const shown = engines[tab];
-  const other: Engine = tab === "jev" ? "haiku" : "jev";
+  const other: Engine = tab === "jev" ? "claude" : "jev";
 
   // The summary is written from Jev's answers: null while Jev is running or has answered nothing.
   const { results } = engines.jev;
@@ -112,9 +124,18 @@ export function Evaluator() {
     return () => controller.abort();
   }, [summaryBody]);
 
+  // Answers from one model are never shown under another's name, so the Claude results start over, as with a new file.
+  function chooseClaudeModel(id: ClaudeModelId) {
+    if (id === claudeModelId) return;
+    setClaudeModel(id);
+    claudeChoice.current += 1;
+    runId.current.claude += 1;
+    setEngines((current) => ({ ...current, claude: NOT_RUN }));
+  }
+
   function loadFile(name: string, xml: string) {
-    setEngines({ jev: NOT_RUN, haiku: NOT_RUN });
-    for (const engine of ALL_ENGINES) runId.current[engine] += 1;
+    setEngines({ jev: NOT_RUN, claude: NOT_RUN });
+    for (const engine of ENGINES) runId.current[engine] += 1;
     if (new Blob([xml]).size > MAX_XML_BYTES) {
       setFile(null);
       setFileError("The file is larger than 4 MB.");
@@ -133,6 +154,8 @@ export function Evaluator() {
     if (batches.length === 0) return;
 
     const id = (runId.current[engine] += 1);
+    const choice = claudeChoice.current;
+    const model = claude;
     const startedAt = performance.now();
     let pending = batches.length;
     let runTokens: Tokens | null = { inputTokens: 0, outputTokens: 0 };
@@ -142,7 +165,9 @@ export function Evaluator() {
 
     for (const { section, batch } of batches) {
       // Sets the section's results and stats together, and the run's stats once its last section is in.
-      const settle = (resultFor: (question: Question) => Result, tokens: Tokens | null, model?: string) => {
+      const settle = (resultFor: (question: Question) => Result, tokens: Tokens | null, ranModel?: string) => {
+        // Another Claude model was chosen since: these answers belong to none of the results on screen.
+        if (engine === "claude" && claudeChoice.current !== choice) return;
         const ms = performance.now() - startedAt;
         runTokens =
           runTokens === null || tokens === null
@@ -153,7 +178,7 @@ export function Evaluator() {
         const lastRun = pending === 0 && runId.current[engine] === id ? { ms, tokens: runTokens } : null;
         update((state) => ({
           results: { ...state.results, ...Object.fromEntries(batch.map((q) => [q.id, resultFor(q)])) },
-          model: model ?? state.model,
+          model: ranModel ?? state.model,
           sectionStats: { ...state.sectionStats, [section]: { ms, tokens } },
           lastRun: lastRun ?? state.lastRun,
         }));
@@ -163,12 +188,12 @@ export function Evaluator() {
         ...state,
         results: { ...state.results, ...Object.fromEntries(batch.map((q) => [q.id, { status: "running" }])) },
       }));
-      evaluateSection(engine, xml, batch).then(
+      evaluateSection(engine, model, xml, batch).then(
         (response) =>
           settle(
             (q) => {
               const answer = response.answers[q.id];
-              return answer ? { status: "done", answer } : { status: "error", message: `${engineLabel(engine)} returned no answer for this question.` };
+              return answer ? { status: "done", answer } : { status: "error", message: `${engineLabel(engine, model)} returned no answer for this question.` };
             },
             response.tokens,
             response.model,
@@ -184,7 +209,7 @@ export function Evaluator() {
 
   // One click evaluates the file with both engines, so their time and cost can be compared.
   function runAll(xml?: string) {
-    for (const engine of ALL_ENGINES) run(engine, ALL_SECTIONS, xml);
+    for (const engine of ENGINES) run(engine, ALL_SECTIONS, xml);
   }
 
   function forget(id: string) {
@@ -193,7 +218,7 @@ export function Evaluator() {
       delete results[id];
       return { ...state, results };
     };
-    setEngines((current) => ({ jev: without(current.jev), haiku: without(current.haiku) }));
+    setEngines((current) => ({ jev: without(current.jev), claude: without(current.claude) }));
   }
 
   return (
@@ -205,6 +230,7 @@ export function Evaluator() {
           error={fileError}
           running={running}
           engine={tab}
+          claudeModel={claude}
           lastRun={shown.lastRun}
           onFile={loadFile}
           onSample={(name, xml) => {
@@ -230,11 +256,11 @@ export function Evaluator() {
           />
         )}
         <div className="tabs" role="tablist" aria-label="Evaluated with">
-          {ENGINES.map(({ key, label }) => {
+          {ENGINES.map((key) => {
             const { lastRun } = engines[key];
             return (
               <button key={key} className="tab" role="tab" aria-selected={tab === key} onClick={() => setTab(key)}>
-                <strong>{label}</strong>
+                <strong>{engineLabel(key, claude)}</strong>
                 <span className="muted small">
                   {lastRun === null ? (
                     "Not run"
@@ -244,15 +270,31 @@ export function Evaluator() {
                       Evaluating
                     </>
                   ) : (
-                    `${formatDuration(lastRun.ms)} · ${lastRun.tokens ? formatUsdAmount(costUsd(key, lastRun.tokens)) : "cost not reported"}`
+                    `${formatDuration(lastRun.ms)} · ${lastRun.tokens ? formatUsdAmount(costUsd(pricedAs(key, claude), lastRun.tokens)) : "cost not reported"}`
                   )}
                 </span>
               </button>
             );
           })}
         </div>
+        <label className="model-pick muted small">
+          Claude model
+          <select
+            value={claudeModelId}
+            disabled={claudeRunning}
+            title={claudeRunning ? "Wait for the Claude run to finish to change the model." : undefined}
+            onChange={(event) => chooseClaudeModel(event.target.value as ClaudeModelId)}
+          >
+            {CLAUDE_MODELS.map((model) => (
+              <option key={model.id} value={model.id}>
+                {model.label}
+              </option>
+            ))}
+          </select>
+        </label>
         <ResultsPanel
           engine={tab}
+          claudeModel={claude}
           questions={questions}
           disabled={disabled}
           results={shown.results}
