@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { costUsd, engineLabel, formatDuration, formatTokens, formatUsdAmount, type Engine } from "@/lib/cost";
+import type { ClaudeModel } from "@/lib/claudeModels";
+import { costUsd, engineLabel, formatDuration, formatTokens, formatUsdAmount, pricedAs, type Engine } from "@/lib/cost";
 import type { ParseResult } from "@/lib/mismo/parse";
 import type { RunStats } from "./Evaluator";
 
@@ -12,6 +13,8 @@ interface Props {
   running: boolean;
   /** The engine `lastRun` belongs to: the tab that is open. */
   engine: Engine;
+  /** The model the Claude engine runs. */
+  claudeModel: ClaudeModel;
   lastRun: RunStats | null;
   onFile: (name: string, xml: string) => void;
   /** Loads the sample and evaluates it straight away. */
@@ -29,7 +32,7 @@ const money = (value: string | null) => {
     : (value ?? "Not stated");
 };
 
-export function UploadPanel({ fileName, parsed, error, running, engine, lastRun, onFile, onSample, onError, onEvaluate }: Props) {
+export function UploadPanel({ fileName, parsed, error, running, engine, claudeModel, lastRun, onFile, onSample, onError, onEvaluate }: Props) {
   const [over, setOver] = useState(false);
 
   async function read(file: File | undefined) {
@@ -92,7 +95,7 @@ export function UploadPanel({ fileName, parsed, error, running, engine, lastRun,
           <button className="btn" disabled={running} onClick={() => void loadSample()}>Try the sample</button>
         </div>
         <p className="muted small" style={{ marginTop: 10 }}>
-          The file is not stored. SSNs are masked before the data is sent to Jev and Claude Haiku.
+          The file is not stored. SSNs are masked before the data is sent to Jev and {claudeModel.label}.
         </p>
       </section>
 
@@ -101,7 +104,7 @@ export function UploadPanel({ fileName, parsed, error, running, engine, lastRun,
           <section className="panel stat">
             <h2>Time</h2>
             <p className="stat-value">{lastRun.ms === null ? <span className="spinner" aria-hidden="true" /> : formatDuration(lastRun.ms)}</p>
-            <p className="muted small">{lastRun.ms === null ? "Evaluating" : "Last run"} · {engineLabel(engine)}</p>
+            <p className="muted small">{lastRun.ms === null ? "Evaluating" : "Last run"} · {engineLabel(engine, claudeModel)}</p>
           </section>
           <section className="panel stat">
             <h2>Cost</h2>
@@ -111,7 +114,7 @@ export function UploadPanel({ fileName, parsed, error, running, engine, lastRun,
               ) : lastRun.tokens === null ? (
                 "Not reported"
               ) : (
-                formatUsdAmount(costUsd(engine, lastRun.tokens))
+                formatUsdAmount(costUsd(pricedAs(engine, claudeModel), lastRun.tokens))
               )}
             </p>
             <p className="muted small">

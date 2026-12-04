@@ -20,7 +20,7 @@ The app opens in the light style, whatever the operating system's setting. The "
 
 ## Deploy to Vercel
 
-Import the repository in Vercel (or run `vercel`), and set the `TYPESAFE_API_KEY` environment variable, and `ANTHROPIC_API_KEY` for the results summary and the Claude Haiku comparison. Optionally set `JEV_MODEL` (defaults to `jev-latest`). No other configuration is needed.
+Import the repository in Vercel (or run `vercel`), and set the `TYPESAFE_API_KEY` environment variable, and `ANTHROPIC_API_KEY` for the results summary and the Claude comparison (the same key works for all three Claude models). Optionally set `JEV_MODEL` (defaults to `jev-latest`). No other configuration is needed. The Claude evaluate route asks for up to 300 seconds per section (`maxDuration`), which Opus can need on a large file; on a plan with a lower limit, a section that runs out of time shows an error naming the model.
 
 ## How it works
 
@@ -34,14 +34,22 @@ Import the repository in Vercel (or run `vercel`), and set the `TYPESAFE_API_KEY
 
 Two blocks under the upload box show how long the last run took and what it cost. Cost is the reported tokens times the list prices in `lib/cost.ts`; update them if your pricing differs.
 
-## Comparing with Claude Haiku
+## Comparing with Claude
 
 "Evaluate" runs the file through two engines at once, and the two tabs above the results switch between them. Each tab shows that engine's time and cost for the last run.
 
 - **Jev** is the process described above ($0.042 per million input tokens, output free).
-- **Claude Haiku** (`lib/haiku.ts`, `POST /api/evaluate-haiku`) gets the same masked state and the same questions, one request per section, and answers in the same shape, so the same verdict thresholds apply. It is Claude Haiku 5.5 at $0.10 per million input tokens and $0.50 per million output tokens; output includes the model's thinking.
+- **Claude** (`lib/claudeEvaluate.ts`, `POST /api/evaluate-claude`) is the model picked under the tabs. It gets the same masked state and the same questions, one request per section, and answers in the same shape, so the same verdict thresholds apply. Prices per million input / output tokens (output includes the model's thinking):
 
-Where the two reach different verdicts on a question, the row shows the other engine's verdict. The summary is written from Jev's answers. A section's "Run" button runs only the engine whose tab is open.
+  | Model | Input | Output |
+  | --- | --- | --- |
+  | Claude Haiku 5.5 (default; prompts up to 100K tokens) | $0.10 | $0.50 |
+  | Claude Sonnet 5.5 | $2 | $10 |
+  | Claude Opus 5.5 | $4 | $20 |
+
+The model choice is remembered in this browser (localStorage only, nothing is stored on the server) and is sent with each Claude request; the server accepts only these three. Changing it clears the Claude results, as loading a new file does, and it cannot be changed while a Claude run is in progress.
+
+Where the two reach different verdicts on a question, the row shows the other engine's verdict. The summary is written from Jev's answers, always by Claude Haiku 5.5, whichever model runs the comparison. A section's "Run" button runs only the engine whose tab is open.
 
 ## Questions
 
@@ -50,7 +58,7 @@ The default questions are in `lib/questions.ts`, grouped by section. In the app 
 ## Checks
 
 ```sh
-npm test          # parser and verdict tests
+npm test          # parser, verdict, cost and model tests
 npm run lint
 npm run typecheck
 npm run build
