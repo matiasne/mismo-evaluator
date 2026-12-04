@@ -16,7 +16,7 @@ npm run dev                  # http://localhost:3000
 
 ## Appearance
 
-The app opens in the light style, whatever the operating system's setting. The "Dark mode" switch in the header changes it, and the choice is remembered in this browser (localStorage only, nothing is sent to the server).
+The app is styled in blue: a light blue theme with a blue accent, and a navy dark mode. It opens in the light style, whatever the operating system's setting. The "Dark mode" switch in the header changes it, and the choice is remembered in this browser (localStorage only, nothing is sent to the server).
 
 ## Deploy to Vercel
 
