@@ -1,41 +1,42 @@
 :root {
-  --bg: #f9f9f9;
-  --panel: #ffffff;
-  --ink: #1c1c1e;
-  --muted: #6b6b70;
-  --border: #e3e3e6;
-  --accent: #de3341;
+  --bg: #eef3fa;
+  --panel: #fbfdff;
+  --ink: #0f1e33;
+  --muted: #4f5f78;
+  --border: #d2dcea;
+  --accent: #1f5bd6;
   --accent-ink: #ffffff;
-  --link: #0a6ebd;
-  --pass: #1a7f4b;
-  --pass-soft: #e4f4eb;
-  --review: #a35f00;
-  --review-soft: #fdf0d9;
+  --link: #075f8f;
+  --pass: #16743f;
+  --pass-soft: #e2f3ea;
+  --review: #9a5a00;
+  --review-soft: #fbefd8;
   --fail: #c22532;
   --fail-soft: #fce8ea;
-  --info: #0a6ebd;
-  --info-soft: #e4f0fa;
+  --info: #075f8f;
+  --info-soft: #e0eef8;
   --radius: 12px;
   color-scheme: light;
 }
 
 /* Set on <html> by the switch, and before first paint by the script in app/layout.tsx. */
 :root[data-theme="dark"] {
-  --bg: #131315;
-  --panel: #1d1d20;
-  --ink: #f1f1f3;
-  --muted: #a0a0a8;
-  --border: #303036;
-  --accent: #ef4a57;
-  --link: #6bb5ee;
+  --bg: #0a1220;
+  --panel: #111c30;
+  --ink: #e8eef8;
+  --muted: #9caccc;
+  --border: #26364f;
+  --accent: #5b9bff;
+  --accent-ink: #0a1220;
+  --link: #7cc8f2;
   --pass: #5fd093;
-  --pass-soft: #173224;
+  --pass-soft: #13301f;
   --review: #f0b354;
-  --review-soft: #3a2c12;
+  --review-soft: #33290f;
   --fail: #ff7a85;
-  --fail-soft: #3d1a1e;
-  --info: #6bb5ee;
-  --info-soft: #152c40;
+  --fail-soft: #3a1a24;
+  --info: #7cc8f2;
+  --info-soft: #132a42;
   color-scheme: dark;
 }
 
@@ -69,7 +70,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
   content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px;
   border-radius: 50%; background: var(--panel); box-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
 }
-.theme-switch[aria-checked="true"] .theme-switch-track { background: var(--ink); }
+.theme-switch[aria-checked="true"] .theme-switch-track { background: var(--accent); }
 .theme-switch[aria-checked="true"] .theme-switch-track::after { left: 16px; }
 
 .columns { display: grid; grid-template-columns: minmax(280px, 360px) minmax(0, 1fr); gap: 20px; align-items: start; }
