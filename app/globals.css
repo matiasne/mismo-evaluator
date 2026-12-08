@@ -160,10 +160,11 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .question-text { overflow-wrap: anywhere; }
 .question-answer { grid-column: 2 / 3; color: var(--muted); font-size: 13px; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; }
 .question-answer strong { color: var(--ink); }
+.question-reason { grid-column: 2 / 3; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
 .question-tools { display: flex; gap: 8px; align-items: center; font-size: 13px; }
 @media (max-width: 560px) {
   .question { grid-template-columns: minmax(0, 1fr); }
-  .question-answer { grid-column: auto; }
+  .question-answer, .question-reason { grid-column: auto; }
 }
 
 .meter { width: 90px; height: 6px; border-radius: 3px; background: var(--border); overflow: hidden; }

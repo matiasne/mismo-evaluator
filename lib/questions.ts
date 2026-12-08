@@ -29,10 +29,14 @@ export const questionSchema = z.discriminatedUnion("kind", [
 export type Question = z.infer<typeof questionSchema>;
 export type QuestionKind = Question["kind"];
 
-export type Answer =
+export type Answer = (
   | { kind: "noul"; probability: number }
   | { kind: "choice"; choice: string; confidence: number; probabilities: Record<string, number> }
-  | { kind: "score"; score: number; label: string; confidence: number; probabilities: number[] };
+  | { kind: "score"; score: number; label: string; confidence: number; probabilities: number[] }
+) & {
+  /** Why the engine answered as it did, in a sentence or two. Only Claude gives one; it never decides the verdict. */
+  reason?: string;
+};
 
 const yes = (id: string, section: SectionKey, text: string): Question => ({ id, section, kind: "noul", text, expected: true });
 

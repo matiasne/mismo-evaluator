@@ -39,13 +39,15 @@ Two blocks under the upload box show how long the last run took and what it cost
 "Evaluate" runs the file through two engines at once, and the two tabs above the results switch between them. Each tab shows that engine's time and cost for the last run.
 
 - **Jev** is the process described above ($0.042 per million input tokens, output free).
-- **Claude** (`lib/claudeEvaluate.ts`, `POST /api/evaluate-claude`) is the model picked under the tabs. It gets the same masked state and the same questions, one request per section, and answers in the same shape, so the same verdict thresholds apply. Prices per million input / output tokens (output includes the model's thinking):
+- **Claude** (`lib/claudeEvaluate.ts`, `POST /api/evaluate-claude`) is the model picked under the tabs. It gets the same masked state and the same questions, one request per section, and answers with the same probabilities and confidences, so the same verdict thresholds apply. Prices per million input / output tokens (output includes the model's thinking and the reasons it writes):
 
   | Model | Input | Output |
   | --- | --- | --- |
   | Claude Haiku 5.5 (default; prompts up to 100K tokens) | $0.10 | $0.50 |
   | Claude Sonnet 5.5 | $2 | $10 |
   | Claude Opus 5.5 | $4 | $20 |
+
+Claude also explains each answer. In the same request it returns a reason with every answer: one or two sentences, based only on the file, that name the borrowers, employers, income items, assets, liabilities or properties at fault, or say briefly that the check passes. The reason is shown under the answer in the Claude tab, shortened to 300 characters if it runs longer; Jev returns none, so its rows have none. The verdict still comes only from the probability or confidence. Reasons are output tokens, so they add to the cost of a Claude run at the prices above. They are cleared with the rest of the Claude results and are not stored.
 
 The model choice is remembered in this browser (localStorage only, nothing is stored on the server) and is sent with each Claude request; the server accepts only these three. Changing it clears the Claude results, as loading a new file does, and it cannot be changed while a Claude run is in progress.
 

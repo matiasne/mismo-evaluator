@@ -182,6 +182,7 @@ export function ResultsPanel(props: Props) {
                         )}
                       </span>
                     )}
+                    {result?.status === "done" && result.answer.reason && <span className="question-reason">{result.answer.reason}</span>}
                     {result?.status === "error" && <span className="question-answer">{result.message}</span>}
                   </li>
                 );
